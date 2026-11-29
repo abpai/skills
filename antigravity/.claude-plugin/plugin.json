@@ -1,7 +1,7 @@
 {
   "name": "antigravity",
-  "version": "1.0.1",
-  "description": "Run Google Antigravity CLI headlessly with Gemini routing, durable artifacts, isolated review, and exact continuation.",
+  "version": "1.1.0",
+  "description": "Run Google Antigravity CLI headlessly with Gemini routing, durable artifacts, clone-based review, and exact continuation.",
   "author": {
     "name": "Andy Pai"
   },

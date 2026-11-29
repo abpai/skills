@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "skills": {
-    "antigravity": "1.0.1",
+    "antigravity": "1.1.0",
     "claude": "3.0.2",
     "cli-design-expert": "1.2.3",
     "code": "4.1.2",

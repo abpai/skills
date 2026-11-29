@@ -15,11 +15,11 @@ Usage: antigravity-run.sh run|review|resume [options] [-- extra-agy-args...]
   --workspace PATH       Source working directory (default: current directory).
   --run-root PATH        Artifact root (default: ~/.gemini/antigravity-cli/headless-runs).
   --run-dir PATH         Exact artifact directory.
-  --run-dir-file PATH    Publish the exact artifact directory immediately.
+  --run-dir-file PATH    Write the run directory here once status.json and helpers exist.
   --continue-run PATH    Resume the conversation and defaults from a prior run.
   --conversation ID      Resume this exact conversation (resume mode).
-  --model MODEL          Exact model slug from `agy models`.
-  --effort LEVEL         low, medium, or high.
+  --model MODEL          Slug from `agy models`, or its base name without the effort suffix.
+  --effort LEVEL         low, medium, high, xhigh, or max (availability is per model).
   --agent NAME           Exact agent name from `agy agents`.
   --allow-all            Pass --dangerously-skip-permissions.
   --sandbox              Enable Antigravity terminal sandboxing.
@@ -28,7 +28,9 @@ Usage: antigravity-run.sh run|review|resume [options] [-- extra-agy-args...]
   --timeout SECONDS      Overall process deadline (default: 2700).
   --dry-run              Write artifacts without launching Antigravity.
 
-review runs in an isolated local clone. The runner never replays a prompt.
+review runs in a disposable local clone and fails if the source repository
+changes; that is detection, not write containment. The runner never replays a
+prompt.
 EOF
 }
 
@@ -99,6 +101,8 @@ while [[ $# -gt 0 ]]; do
     *) echo "[FAIL] unknown argument: $1" >&2; usage; exit 2 ;;
   esac
 done
+# A reused pointer must never keep naming a previous run if this one is rejected.
+[[ -z "$RUN_DIR_FILE" ]] || rm -f -- "$RUN_DIR_FILE"
 
 [[ -z "$PROMPT_TEXT" || -z "$PROMPT_FILE" ]] || { echo "[FAIL] use --prompt or --prompt-file, not both" >&2; exit 2; }
 [[ -n "$PROMPT_TEXT" || -n "$PROMPT_FILE" ]] || { echo "[FAIL] $MODE requires --prompt or --prompt-file" >&2; exit 2; }
@@ -107,7 +111,7 @@ for number in "$HEARTBEAT_SECONDS" "$STALL_TIMEOUT_SECONDS" "$TIMEOUT_SECONDS" "
   case "$number" in ''|*[!0-9]*) echo "[FAIL] timeout values must be integer seconds" >&2; exit 2 ;; esac
 done
 (( HEARTBEAT_SECONDS > 0 )) || { echo "[FAIL] --heartbeat must be at least 1" >&2; exit 2; }
-case "$EFFORT" in ""|low|medium|high) ;; *) echo "[FAIL] --effort must be low, medium, or high" >&2; exit 2 ;; esac
+case "$EFFORT" in ""|low|medium|high|xhigh|max) ;; *) echo "[FAIL] --effort must be low, medium, high, xhigh, or max" >&2; exit 2 ;; esac
 
 absolute_path() { case "$1" in /*) printf '%s\n' "$1" ;; *) printf '%s\n' "$PWD/$1" ;; esac; }
 shell_quote() { printf '%q' "$1"; }
@@ -170,10 +174,25 @@ RESUMING="false"
 if [[ "$MODE" == "resume" || -n "$CONTINUE_RUN_DIR" || -n "$CONVERSATION_ID" ]]; then RESUMING="true"; fi
 [[ "$MODE" != "resume" || -n "$CONVERSATION_ID" ]] || { echo "[FAIL] resume requires --conversation or --continue-run" >&2; exit 2; }
 if [[ "$MODE" == "resume" && "$PRIOR_MODE" == "review" ]]; then MODE="review"; fi
+# agy starts a new conversation (exit 0, SUCCESS) when --conversation is unknown.
+REQUESTED_CONVERSATION_ID=""
+[[ "$RESUMING" != "true" ]] || REQUESTED_CONVERSATION_ID="$CONVERSATION_ID"
 
 WORKSPACE="$(absolute_path "$WORKSPACE")"
 RUN_ROOT="$(absolute_path "$RUN_ROOT")"
 [[ -d "$WORKSPACE" ]] || { echo "[FAIL] workspace does not exist: $WORKSPACE" >&2; exit 2; }
+[[ -z "$PROMPT_FILE" || ( -r "$PROMPT_FILE" && ! -d "$PROMPT_FILE" ) ]] || { echo "[FAIL] cannot read --prompt-file: $PROMPT_FILE" >&2; exit 2; }
+if [[ "$MODE" == "review" ]]; then
+  # Review always covers the whole repository, from its top level.
+  REVIEW_TOPLEVEL="$(git -C "$WORKSPACE" rev-parse --show-toplevel 2>/dev/null || true)"
+  [[ -z "$REVIEW_TOPLEVEL" ]] || WORKSPACE="$REVIEW_TOPLEVEL"
+  # Run artifacts inside the reviewed repository would trip source-change detection.
+  if python3 -c 'import os,sys; r,w=(os.path.realpath(p) for p in sys.argv[1:]); sys.exit(0 if r==w or r.startswith(w.rstrip(os.sep)+os.sep) else 1)' \
+      "$(if [[ -n "$RUN_DIR" ]]; then absolute_path "$RUN_DIR"; else printf '%s' "$RUN_ROOT"; fi)" "$WORKSPACE"; then
+    echo "[FAIL] review run directory is inside the reviewed repository ($WORKSPACE); pass --run-root outside it" >&2
+    exit 2
+  fi
+fi
 mkdir -p "$RUN_ROOT"
 if [[ -z "$RUN_DIR" ]]; then
   RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$$"
@@ -186,9 +205,14 @@ mkdir -p "$RUN_DIR"
 if [[ -n "$RUN_DIR_FILE" ]]; then
   RUN_DIR_FILE="$(absolute_path "$RUN_DIR_FILE")"
   mkdir -p "$(dirname "$RUN_DIR_FILE")"
-  printf '%s\n' "$RUN_DIR" >> "$RUN_DIR_FILE.history"
-  printf '%s\n' "$RUN_DIR" > "$RUN_DIR_FILE"
 fi
+# Published only once status.json, monitor.sh, and continue.sh exist.
+publish_run_dir_file() {
+  [[ -n "$RUN_DIR_FILE" ]] || return 0
+  printf '%s\n' "$RUN_DIR" >> "$RUN_DIR_FILE.history"
+  printf '%s\n' "$RUN_DIR" > "$RUN_DIR_FILE.tmp.$$"
+  mv "$RUN_DIR_FILE.tmp.$$" "$RUN_DIR_FILE"
+}
 
 PROMPT_RUN_FILE="$RUN_DIR/prompt.txt"
 STDOUT_LOG="$RUN_DIR/stdout.log"
@@ -219,6 +243,8 @@ if [[ -n "$PROMPT_TEXT" ]]; then printf '%s\n' "$PROMPT_TEXT" > "$PROMPT_RUN_FIL
 
 AGY_BIN="${ANTIGRAVITY_BIN:-}"
 if [[ -z "$AGY_BIN" ]]; then AGY_BIN="$(command -v agy || true)"; fi
+# agy is launched from the active workspace, so resolve a relative path now.
+case "$AGY_BIN" in ""|/*) ;; */*) AGY_BIN="$(absolute_path "$AGY_BIN")" ;; *) AGY_BIN="$(command -v "$AGY_BIN" || true)" ;; esac
 MODEL_LIST_OK="false"
 MODEL_LIST=""
 
@@ -233,7 +259,7 @@ workspace_fingerprint() {
   fi
   {
     git -C "$target" rev-parse --verify HEAD 2>/dev/null || true
-    git -C "$target" diff --binary HEAD -- 2>/dev/null || true
+    git -C "$target" diff --no-ext-diff --no-textconv --binary HEAD -- 2>/dev/null || true
     git -C "$target" ls-files --others --exclude-standard -z 2>/dev/null |
       while IFS= read -r -d '' path; do
         printf 'untracked\0%s\0' "$path"
@@ -242,22 +268,26 @@ workspace_fingerprint() {
   } | cksum | awk '{print $1 ":" $2}'
 }
 
-SOURCE_FINGERPRINT_BEFORE="$(workspace_fingerprint "$SOURCE_WORKSPACE")"
-git -C "$SOURCE_WORKSPACE" status --short > "$SOURCE_BEFORE" 2>/dev/null || true
-
 prepare_review_workspace() {
   [[ "$MODE" == "review" ]] || return 0
-  git -C "$SOURCE_WORKSPACE" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
-    echo "[FAIL] review mode requires a Git worktree" >&2
-    exit 2
-  }
-  git clone -q --no-hardlinks "$SOURCE_WORKSPACE" "$REVIEW_WORKSPACE"
-  git -C "$SOURCE_WORKSPACE" diff --binary HEAD -- > "$RUN_DIR/source.patch"
+  git -C "$SOURCE_WORKSPACE" rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
+    fail_preflight 2 "review mode requires a Git worktree"
+  git -C "$SOURCE_WORKSPACE" rev-parse -q --verify HEAD >/dev/null ||
+    fail_preflight 2 "review needs a repository with commits; HEAD has no commits yet"
+  git clone -q --no-hardlinks "$SOURCE_WORKSPACE" "$REVIEW_WORKSPACE" 2>> "$RUNNER_LOG" ||
+    fail_preflight 2 "review setup: git clone of the source repository failed (see runner.log)"
+  # origin is the user's live repository: keep fetch, make push fail.
+  git -C "$REVIEW_WORKSPACE" remote set-url --push origin no_push
+  # Fixed prefixes and no external diff, whatever the user's diff config says.
+  git -C "$SOURCE_WORKSPACE" diff --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ --binary HEAD -- \
+    > "$RUN_DIR/source.patch" 2>> "$RUNNER_LOG" ||
+    fail_preflight 2 "review setup: git diff of the source repository failed (see runner.log)"
   if [[ -s "$RUN_DIR/source.patch" ]]; then
-    git -C "$REVIEW_WORKSPACE" apply --binary --whitespace=nowarn "$RUN_DIR/source.patch"
+    git -C "$REVIEW_WORKSPACE" apply --binary --whitespace=nowarn "$RUN_DIR/source.patch" 2>> "$RUNNER_LOG" ||
+      fail_preflight 2 "review setup: applying uncommitted changes to the clone failed (see runner.log)"
   fi
   git -C "$SOURCE_WORKSPACE" ls-files --others --exclude-standard -z > "$RUN_DIR/source-untracked.zlist"
-  python3 - "$SOURCE_WORKSPACE" "$REVIEW_WORKSPACE" "$RUN_DIR/source-untracked.zlist" <<'PY'
+  python3 - "$SOURCE_WORKSPACE" "$REVIEW_WORKSPACE" "$RUN_DIR/source-untracked.zlist" <<'PY' ||
 import os, shutil, sys
 from pathlib import Path
 
@@ -268,6 +298,10 @@ for raw in listing.read_bytes().split(b"\0"):
     relative = Path(os.fsdecode(raw))
     src = source / relative
     dst = destination / relative
+    if src.is_dir() and not src.is_symlink():
+        # git lists an untracked nested repository or linked worktree as a directory.
+        print(f"[antigravity-run] event=review-skip reason=nested-repository-or-worktree path={relative}", flush=True)
+        continue
     dst.parent.mkdir(parents=True, exist_ok=True)
     if src.is_symlink():
         if dst.exists() or dst.is_symlink():
@@ -276,6 +310,7 @@ for raw in listing.read_bytes().split(b"\0"):
     else:
         shutil.copy2(src, dst)
 PY
+    fail_preflight 2 "review setup: copying untracked files to the clone failed"
   ACTIVE_WORKSPACE="$REVIEW_WORKSPACE"
 }
 
@@ -291,6 +326,8 @@ write_run_env() {
 RESULT_STATUS=""
 RESULT_ERROR=""
 DENIAL_COUNT="0"
+FINISHED_REASON=""
+STRAY_CONVERSATION_ID=""
 write_status() {
   local state="$1" exit_code="${2:-}" elapsed="${3:-0}" health="${4:-$1}" stalled_for="${5:-0}" source="${6:-none}"
   local bytes tmp
@@ -334,10 +371,11 @@ while true; do
     row="$(python3 - "$STATUS" <<'PY'
 import json,sys
 d=json.load(open(sys.argv[1]))
-print("\t".join(str(d.get(k,"")) for k in ("state","health","exit_code","elapsed_seconds","conversation_id","model","final_message","wrapper_pid")))
+# Unit separator, not tab: tab is IFS whitespace, so empty fields would collapse.
+print("\x1f".join("" if d.get(k) is None else str(d.get(k)) for k in ("state","health","exit_code","elapsed_seconds","conversation_id","model","final_message","wrapper_pid")))
 PY
 )"
-    IFS=$'\t' read -r state health exit_code elapsed conversation model final wrapper_pid <<< "$row"
+    IFS=$'\x1f' read -r state health exit_code elapsed conversation model final wrapper_pid <<< "$row"
     case "$state" in
       finished|dry-run)
         printf '[antigravity-run] monitor=done state=%s health=%s exit_code=%s elapsed=%ss conversation_id=%s model=%s final=%q\n' "$state" "$health" "$exit_code" "$elapsed" "$conversation" "$model" "$final"
@@ -349,6 +387,9 @@ PY
         exit 1 ;;
     esac
     if [[ "$wrapper_pid" =~ ^[0-9]+$ ]] && ! kill -0 "$wrapper_pid" 2>/dev/null; then
+      # The wrapper may have written a terminal status and exited after the read
+      # above: re-read once before calling it abandoned.
+      if [[ "${wrapper_gone:-}" != "true" ]]; then wrapper_gone="true"; continue; fi
       printf '[antigravity-run] monitor=abandoned state=%s wrapper_pid=%s\n' "$state" "$wrapper_pid" >&2
       exit 1
     fi
@@ -442,7 +483,7 @@ import json,re,sys
 from pathlib import Path
 
 events,stderr,final=map(Path,sys.argv[1:])
-conversation=""; status=""; response=""; error=""; denials=0
+conversation=""; status=""; response=""; error=""; finished=""; denials=0; denied_actions=None
 permission_pattern=re.compile(r"(permission|approval).*(denied|required|unavailable)|soft[- ]denied|not allowed in headless",re.I)
 for raw in events.read_text(encoding="utf-8",errors="replace").splitlines():
     try: event=json.loads(raw)
@@ -461,22 +502,47 @@ for raw in events.read_text(encoding="utf-8",errors="replace").splitlines():
         status=str(result.get("status") or "")
         response=str(result.get("response") or "")
         error=str(result.get("error") or "")
-diagnostics=stderr.read_text(encoding="utf-8",errors="replace")
-denials += len(permission_pattern.findall(diagnostics))
+        finished=str(result.get("finished_reason") or "")
+        if isinstance(result.get("denied_actions"),list): denied_actions=result["denied_actions"]
+if denied_actions:
+    # agy 1.5.19+: a non-empty field is authoritative; the stream and stderr
+    # carry the same denial, so the heuristics would double count it.
+    denials=len(denied_actions)
+    names=[]
+    for item in denied_actions:
+        if isinstance(item,dict):
+            action=str(item.get("action") or "unknown"); display=item.get("display_name")
+            names.append(f"{action} ({display})" if display else action)
+        else:
+            names.append(str(item))
+    error=("headless permission denied: "+", ".join(names)+"; the denial ended the turn"+(f"; {error}" if error else ""))
+else:
+    diagnostics=stderr.read_text(encoding="utf-8",errors="replace")
+    denials += len(permission_pattern.findall(diagnostics))
+    if denials and not error:
+        error="headless permission denial detected in stream or stderr"
 if response:
     tmp=Path(str(final)+".tmp")
     tmp.write_text(response.rstrip()+"\n",encoding="utf-8")
     tmp.replace(final)
-for name,value in (("CONVERSATION_ID",conversation),("RESULT_STATUS",status),("RESULT_ERROR",error.replace("\n"," ")),("DENIAL_COUNT",str(denials))):
+for name,value in (("CONVERSATION_ID",conversation),("RESULT_STATUS",status),("RESULT_ERROR",error.replace("\n"," ")),("DENIAL_COUNT",str(denials)),("FINISHED_REASON",finished)):
     print(f"{name}\t{value}")
 PY
 )"
   while IFS=$'\t' read -r key value; do
     case "$key" in
-      CONVERSATION_ID) [[ -z "$value" ]] || CONVERSATION_ID="$value" ;;
+      CONVERSATION_ID)
+        # Never adopt a different conversation on resume, so nothing later
+        # resumes the stray one.
+        if [[ -n "$REQUESTED_CONVERSATION_ID" && -n "$value" && "$value" != "$REQUESTED_CONVERSATION_ID" ]]; then
+          STRAY_CONVERSATION_ID="$value"
+        elif [[ -n "$value" ]]; then
+          CONVERSATION_ID="$value"
+        fi ;;
       RESULT_STATUS) RESULT_STATUS="$value" ;;
       RESULT_ERROR) RESULT_ERROR="$value" ;;
       DENIAL_COUNT) DENIAL_COUNT="$value" ;;
+      FINISHED_REASON) FINISHED_REASON="$value" ;;
     esac
   done <<< "$output"
 }
@@ -497,6 +563,11 @@ printf '[antigravity-run] event=paths run_dir=%q run_dir_file=%q status=%q statu
 
 write_run_env
 write_status planned "" 0 planned
+publish_run_dir_file
+# Nothing above touches the source tree; fingerprinting can be slow, so it runs
+# after the pointer is published.
+SOURCE_FINGERPRINT_BEFORE="$(workspace_fingerprint "$SOURCE_WORKSPACE")"
+git -C "$SOURCE_WORKSPACE" status --short > "$SOURCE_BEFORE" 2>/dev/null || true
 
 if [[ -z "$AGY_BIN" || ! -x "$AGY_BIN" ]]; then
   fail_preflight 127 "Antigravity CLI not found (expected agy)"
@@ -507,8 +578,11 @@ if MODEL_LIST="$("$AGY_BIN" models 2> "$RUN_DIR/.models-stderr")"; then
 fi
 if [[ -n "$MODEL" && "$MODEL_LIST_OK" == "true" ]]; then
   MODEL_IDS="$(printf '%s\n' "$MODEL_LIST" | sed $'s/\033\\[[0-9;]*m//g' | awk 'NF { print $1 }')"
-  if ! grep -qxF "$MODEL" <<< "$MODEL_IDS"; then
-    fail_preflight 2 "unknown --model $MODEL; run \`agy models\` and pass an exact slug"
+  # agy also accepts a listed slug's base name (e.g. gemini-4-neon for
+  # gemini-4-neon-high) and routes effort through --effort.
+  MODEL_BASES="$(sed -E 's/-(low|medium|high|xhigh|max)$//' <<< "$MODEL_IDS")"
+  if ! grep -qxF -- "$MODEL" <<< "$MODEL_IDS" && ! grep -qxF -- "$MODEL" <<< "$MODEL_BASES"; then
+    fail_preflight 2 "unknown --model $MODEL; run \`agy models\` and pass a listed slug or its base name"
   fi
 elif [[ -n "$MODEL" ]]; then
   fail_preflight 2 "could not verify --model because \`agy models\` failed"
@@ -611,14 +685,24 @@ if [[ "$STOP_KIND" == "hard" ]]; then
   FINAL_STATE="timed-out"
 elif [[ "$STOP_KIND" == "stall" ]]; then
   FINAL_STATE="stalled"
+elif [[ "$FINISHED_REASON" == "print_timeout" ]]; then
+  FINAL_STATE="timed-out"; EXIT_CODE=124; [[ -n "$RESULT_ERROR" ]] || RESULT_ERROR="agy --print-timeout expired"
+elif [[ -n "$STRAY_CONVERSATION_ID" ]]; then
+  FINAL_STATE="failed"; EXIT_CODE=1
+  RESULT_ERROR="agy did not resume conversation $REQUESTED_CONVERSATION_ID (not found?); it started new conversation $STRAY_CONVERSATION_ID instead"
+  : > "$FINAL_MESSAGE"
 elif (( EXIT_CODE != 0 )); then
   FINAL_STATE="failed"
 elif [[ "$RESULT_STATUS" != "SUCCESS" ]]; then
   FINAL_STATE="failed"; EXIT_CODE=1
 elif (( DENIAL_COUNT > 0 )); then
   FINAL_STATE="failed"; EXIT_CODE=1
-elif [[ "$MODE" == "review" && "$SOURCE_FINGERPRINT_BEFORE" != "$SOURCE_FINGERPRINT_AFTER" ]]; then
-  FINAL_STATE="failed"; EXIT_CODE=1; RESULT_ERROR="source workspace changed during isolated review"
+fi
+# Report a source change even when an earlier branch already failed the run.
+if [[ "$MODE" == "review" && "$SOURCE_FINGERPRINT_BEFORE" != "$SOURCE_FINGERPRINT_AFTER" ]]; then
+  [[ "$FINAL_STATE" != "finished" ]] || FINAL_STATE="failed"
+  (( EXIT_CODE != 0 )) || EXIT_CODE=1
+  RESULT_ERROR="${RESULT_ERROR:+$RESULT_ERROR; }source workspace changed during review"
 fi
 write_run_env
 write_status "$FINAL_STATE" "$EXIT_CODE" "$ELAPSED" "$FINAL_STATE" 0 finish
