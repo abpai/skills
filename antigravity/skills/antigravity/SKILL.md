@@ -146,15 +146,16 @@ included, so remove old ones when you are done with them.
 
 ### Background handoff
 
-Start the runner in the background with `--run-dir-file PATH`, keeping `PATH`
-outside the workspace: the runner also appends to `PATH.history`. The file
-appears once the run has `status.json`, `monitor.sh`, and `continue.sh`; wait
-for it, then call `<run-dir>/monitor.sh`. A reused `PATH` is removed at start,
-so if the runner exits without writing it, it rejected the arguments; read its
-output. The monitor prints nothing until the run is terminal, then one summary
-line, and exits with the run's exit code. Reviews have taken 3 to 10 minutes,
-so give that call a timeout longer than your tool's default or run it in the
-background too. The monitor gives up after 3600 seconds
+Start the runner in the background with `--run-dir-file PATH`, using a new
+`PATH` for every run and keeping it outside the workspace: the runner also
+appends to `PATH.history`. The file appears once the run has `status.json`,
+`monitor.sh`, and `continue.sh`; wait for it, then call
+`<run-dir>/monitor.sh`. If the runner exits without writing it, the run never
+started; read its output. The monitor prints nothing until the run is
+terminal, then one summary line, and exits with the run's exit code. Reviews
+have taken 3 to 10 minutes, so give that call a timeout longer than your
+tool's default or run it in the background too. The monitor gives up after
+3600 seconds
 (`ANTIGRAVITY_MONITOR_TIMEOUT_SECONDS`) and fails if the wrapper dies without a
 terminal status. Never rediscover a global latest directory. Raw NDJSON stays
 in the artifacts instead of flooding the parent console.
