@@ -68,7 +68,7 @@
     },
     {
       "name": "antigravity",
-      "description": "Run Google Antigravity CLI headlessly with Gemini routing, durable artifacts, isolated review, and exact continuation.",
+      "description": "Run Google Antigravity CLI headlessly with Gemini routing, durable artifacts, clone-based review, and exact continuation.",
       "source": { "source": "git-subdir", "url": "https://github.com/abpai/skills.git", "path": "antigravity" },
       "category": "tools",
       "keywords": ["antigravity", "google", "gemini", "cli", "headless", "implementation", "review", "liveness", "resume"]

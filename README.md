@@ -140,7 +140,7 @@ to `code understand`; `secure-dependencies` moves to `harness adopt`;
 | Plugin | What it does |
 |--------|-------------|
 | **claude** | Run Claude directly in a requested workspace with durable artifacts and exact session continuation. |
-| **antigravity** | Run Google Antigravity CLI headlessly with Gemini routing, durable artifacts, isolated review, and exact continuation. |
+| **antigravity** | Run Google Antigravity CLI headlessly with Gemini routing, durable artifacts, clone-based review, and exact continuation. |
 | **visualize** | Generate single-file HTML visualizations in an ivory/clay editorial gallery style for systems, plans, or code flows |
 | **visual-pr** | Create or update a PR with a concise visual outline for reviewers; adapted from HumanLayer for Claude Code and Codex |
 | **show-me** | Explain the current topic with the smallest useful visual: an inline diagram, code-shape sketch, diff, or focused HTML artifact |
