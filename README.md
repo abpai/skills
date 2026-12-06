@@ -4,10 +4,11 @@ A collection of reusable AI workflow plugins and skills for structured
 planning, cross-domain thinking, multi-model tooling, and developer
 productivity.
 
-This repository now ships metadata for both runtimes:
+This repository ships metadata for Claude Code and Codex, and installs into Antigravity via Claude Code plugin conversion:
 
 - Claude Code plugins via `.claude-plugin/plugin.json` plus the root Claude marketplace
 - Codex plugins via `.codex-plugin/plugin.json` plus a repo-scoped Codex marketplace at `.agents/plugins/marketplace.json`
+- Antigravity plugins via `agy plugin install`, which converts `.claude-plugin/plugin.json` plugins into `~/.gemini/config/plugins/`
 
 ## Quick Start
 
@@ -39,7 +40,7 @@ researches and writes a short implementation plan, `verify` checks an
 implementation against the original request with executed evidence, and `auto`
 plans, implements, verifies, and fixes within scope. Use
 `$pstack plan|verify|auto [task]` in Codex or `/pstack plan|verify|auto [task]`
-in Claude Code.
+in Claude Code and Antigravity.
 
 ### pstack upstream
 
@@ -95,6 +96,24 @@ plugins from the repo marketplace exposed by this checkout.
 Codex public plugin-directory publishing is still documented as coming soon, so
 the Codex path in this repo is repo-local rather than the Claude-style remote
 marketplace flow above.
+
+### Antigravity
+
+`agy plugin install` converts Claude Code plugins (`.claude-plugin/plugin.json`)
+directly from GitHub or a local checkout into `~/.gemini/config/plugins/<name>/`:
+
+```bash
+# Install directly from GitHub
+agy plugin install https://github.com/abpai/skills/tree/main/pstack
+agy plugin install https://github.com/abpai/skills/tree/main/yo
+
+# Or import enabled user-scope plugins already installed in Claude Code
+agy plugin import claude
+```
+
+Skill namespacing (such as `/yo:recap` and `/pstack`) and
+`disable-model-invocation: true` are preserved. New sessions pick up installed
+plugins automatically; inside an active CLI session, run `/skills reload`.
 
 ## Plugins
 
@@ -377,6 +396,46 @@ Toggle individual plugins in `~/.codex/config.toml`:
 enabled = false
 ```
 
+### Antigravity
+
+`agy plugin install` converts each plugin's `.claude-plugin/plugin.json` layout
+and stages the converted plugin in `~/.gemini/config/plugins/<plugin>/`.
+
+#### From GitHub
+
+```bash
+agy plugin install https://github.com/abpai/skills/tree/main/pstack
+agy plugin install https://github.com/abpai/skills/tree/main/yo
+```
+
+#### From a local checkout
+
+```bash
+agy plugin install ./pstack
+agy plugin install ./yo
+```
+
+#### Import from Claude Code
+
+If you already installed plugins in Claude Code (user scope):
+
+```bash
+agy plugin import claude
+```
+
+#### Manage and uninstall
+
+```bash
+agy plugin list
+agy plugin disable yo
+agy plugin enable yo
+agy plugin uninstall yo
+```
+
+Skill-only plugins (such as `pstack`, `yo`, and `distill`) convert and load
+directly. Plugins with Claude-specific hooks (such as `code`'s
+`PreToolUse(Bash)` hook) may differ from native Antigravity hook definitions.
+
 ## Validating Plugins
 
 ### Claude Code built-in validation
@@ -395,6 +454,17 @@ done
 
 Codex does not currently have a built-in `validate` command. Use the project
 validation lane below, which checks both Claude and Codex manifests.
+
+### Antigravity
+
+Because plugins in this repo ship `.claude-plugin/plugin.json` (converted at
+install time) rather than native `.antigravity-plugin/plugin.json` manifests,
+`agy plugin validate ./<plugin>` against a raw repo folder reports that it needs
+conversion. Validate the installed copy instead:
+
+```bash
+agy plugin validate ~/.gemini/config/plugins/yo
+```
 
 ### Project validation lane
 
