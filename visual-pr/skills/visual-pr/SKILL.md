@@ -6,7 +6,7 @@ argument-hint: "[current task or PR]"
 license: MIT
 metadata:
   author: HumanLayer
-  version: "1.0.1"
+  version: "1.0.2"
   upstream_skill: https://github.com/humanlayer/skills/tree/main/plugins/visual-pr/skills/visual-pr
 ---
 
@@ -29,6 +29,7 @@ Create or update the pull request for the current task with a short description 
 3. Write the description:
    - Read `references/pr_description_template.md` and fill it in. Do not add sections beyond it.
    - Read `references/show-me.md` for the visual views the change outline draws from.
+   - When the diff changes a structure reviewers need to understand, decide whether GitHub Next Projections can make the change clearer. Use [the Projections workflow](references/projections.md) when a matching projection is likely to help. Keep simpler changes in the existing outline formats.
    - The link header is optional: include ticket, plan, or design-doc links you actually have, otherwise drop the line.
    - Every view in the change outline is optional. Use the fewest that explain the PR and skip what did not change. Reorder them so the story is easiest to follow (sometimes files come first, sometimes a data structure, table, or API contract), and lead each with a short sentence saying what it shows.
    - Use `diff` for a focused change to an existing shape. Show the complete target shape in a language or `text` block when it is new, high-level, or clearer without diff markers.
