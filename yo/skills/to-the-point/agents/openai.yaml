@@ -1,0 +1,6 @@
+policy:
+  allow_implicit_invocation: false
+interface:
+  display_name: "To the Point"
+  short_description: "Show what matters in plain words and a short ASCII diagram."
+  default_prompt: "Use $to-the-point."

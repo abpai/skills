@@ -146,7 +146,7 @@ plugins automatically; inside an active CLI session, run `/skills reload`.
 |--------|-------------|
 | **cli-design-expert** | Design or review CLIs for usability: flags, exit codes, TTY behavior |
 | **harness** | Prepare a repository for agent-driven development with `/harness adopt`, audit readiness or a change with `/harness doctor`, and protect uncertain behavior with `/harness capture` |
-| **yo** | Quick prompts to steer a multi-turn conversation: `/yo:recap`, `/yo:status`, `/yo:tldr`, `/yo:readback`, `/yo:explain`, `/yo:check`, `/yo:clean-room`, `/yo:close`, and more |
+| **yo** | Quick prompts to steer a multi-turn conversation: `/yo:recap`, `/yo:status`, `/yo:tldr`, `/yo:readback`, `/yo:explain`, `/yo:to-the-point`, `/yo:check`, `/yo:clean-room`, `/yo:close`, and more |
 
 Migration aliases are documented rather than silently executed: `review-and-commit`
 moves to `code prepare-pr --effort low` and now pushes; `dead-code`,
