@@ -1,12 +1,12 @@
 ---
 name: yo
 disable-model-invocation: false
-description: Run one of the user's quick steering prompts (recap, status, tldr, readback, explain, educate, check, clean-room, close, ok, sharpen, scope, tasks, facts, align, verify, too-complex, no-back, ascii, tts, ste100) only when the user names it ("yo recap", "do a tldr", "no-back") or asks for exactly that behavior. Never pick one unprompted.
+description: Run one of the user's quick steering prompts (recap, status, tldr, readback, explain, to-the-point, educate, check, clean-room, close, ok, sharpen, scope, tasks, facts, align, verify, too-complex, no-back, ascii, tts, ste100) only when the user names it ("yo recap", "do a tldr", "no-back") or asks for exactly that behavior. Never pick one unprompted.
 argument-hint: "<prompt> [extra input] - e.g. recap, tldr, check, clean-room"
 license: MIT
 metadata:
   author: Andy Pai
-  version: "1.2.1"
+  version: "1.3.0"
 ---
 
 # yo
@@ -27,6 +27,7 @@ prompt exists only in that file.
 | `readback` | Read back outcome, scope, constraints, done criteria before work starts |
 | `align` | Short answers while we check we're aligned |
 | `explain` | Plain-language explanation of a change or concept |
+| `to-the-point` | Practical impact in plain words with a short ASCII visual |
 | `educate` | Teach it step by step |
 | `check` | Fresh-eyes check of the work, without editing |
 | `verify` | Correct my mental model, name the step I'm missing |
