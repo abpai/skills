@@ -1,7 +1,7 @@
 {
   "name": "visual-pr",
   "description": "Create or update a pull request with a concise visual outline for reviewers",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": {
     "name": "Andy Pai"
   },
