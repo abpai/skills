@@ -58,7 +58,7 @@ Explain it to someone who does not know the system.
 - Start with the person affected: a visitor, a customer, an engineer on call. Name what they saw or could not do.
 - Draw the surrounding context, not the code: who asks, what they pass through, and where it went wrong. Show the same path before and after, so the difference stands out.
 - Use everyday names for the parts. A product's own terms count as jargon here: say what the thing is ("the coding agent"), not what the team calls it. Keep function names, file names and error codes for the outline.
-- Give each symptom a person saw its own row or path, even when one fix covers two of them.
+- Give each symptom a person saw its own row or path, even when one fix covers two of them. With more than three, draw the ones people hit most and leave the rest to the outline.
 - Leave blank space between the parts of the picture. Keep lines under about 80 characters, so they do not scroll.
 - Do not repeat in words what the picture already shows.
 
@@ -98,11 +98,13 @@ For a change with no app to start, the real thing is whatever people use: the co
 
 Aim for 200 words or fewer, and never go over 250. Code blocks, link lines and attribution do not count. When you are over, cut setup steps, internal addresses and side findings first; they belong in the ticket or a comment. Keep any condition that Proof depends on.
 
-Match the length to the change. For a change of a few lines, give each section one line, and drop the change outline if the picture already shows it; a diff of one or two lines is still worth keeping. For a change with several separate fixes, give each one its own small view in the outline.
+Match the length to the change. For a change of a few lines, give each section one line, and drop the change outline if the picture already shows it; a diff of one or two lines is still worth keeping. For a change with several separate fixes, give each one its own small view in the outline; with more than three, group the related ones.
 
 Write as one person talking to another: plain words, short sentences, no jargon or slang. Read it once as a stranger to the code. Rewrite any line you would have to look something up to follow.
 
 ## Example
+
+One invented change, to show the shape. Your picture, views and length come from your own change.
 
 ````markdown
 ## In short
@@ -154,7 +156,7 @@ The second try looked like a new purchase, because nothing tied it to the first.
 
 ## Approach
 
-Send the order number as a key. The gift card service already ignores a key it has seen.
+Send the order number as a key, because the gift card service already ignores a key it has seen.
 
 ## Proof
 
