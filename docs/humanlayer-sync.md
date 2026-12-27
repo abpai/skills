@@ -20,10 +20,12 @@ Local changes, to keep when resyncing:
   or cloud permalinks. The PR body goes through a temporary file.
 - Plain reference paths instead of HumanLayer's `{SKILLBASE}` placeholder and
   Claude-only `Read(...)` syntax, so Codex can follow them.
-- Template rules live in `SKILL.md`, and the final-answer format is inlined
-  there, so the template holds only PR-body text.
-- `references/show-me.md` is trimmed to the views a PR outline uses. It is a
-  deliberate copy: plugins cannot reference each other's files once installed.
+- The body format is our own: In short with a before/after picture, an optional
+  warning, Change outline, then Goal, Gap, Approach, Proof and Impact. Upstream's
+  "Why the change" and "Special things to note" are gone on purpose.
+- `references/pr-body.md` replaces upstream's template and `show-me.md` copy. It
+  holds the template, rules, example and views, and points at no other file, so
+  another repository can copy it whole. Publishing steps stay in `SKILL.md`.
 - Model-invocable in Claude and Codex, plus Claude/Codex manifests and
   marketplace entries.
 
