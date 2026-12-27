@@ -6,7 +6,7 @@ argument-hint: "[current task or PR]"
 license: MIT
 metadata:
   author: HumanLayer
-  version: "1.1.0"
+  version: "1.1.1"
   upstream_skill: https://github.com/humanlayer/skills/tree/main/plugins/visual-pr/skills/visual-pr
 ---
 

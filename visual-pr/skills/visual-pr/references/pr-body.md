@@ -87,7 +87,7 @@ Say each thing once. Something still broken goes in the warning; Impact then say
 Proof answers one question: did someone run the real thing and see it work?
 
 - Say where it ran (local app, QA, a browser, a real device), what was done, and what came back. Name the steps a user would recognize.
-- Say which parts of the change were not tried this way. When you only have someone else's record, write "No real run is recorded for …".
+- Say which parts of the change were not tried this way. When you find no record of a run, yours or anyone else's, write "No real run is recorded for …".
 - If nothing was run end to end, write **Not run end to end.** and say in one line what a person should try.
 - Leave out unit tests, automated test counts, lint, type checks and whether CI passed. CI already reports them, and they do not show that the thing works. When they are the only evidence, that is **Not run end to end.**
 - Report only runs you did or have a record of. An earlier PR body, a comment or a ticket is a record: repeat what it says, no stronger, and keep its conditions, such as a stand-in service or a local setting. If it does not say where or how the run happened, say that too. Never turn a passing test, a mock or a plan into a claim that the app was run.
